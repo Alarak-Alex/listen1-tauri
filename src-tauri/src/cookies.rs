@@ -17,18 +17,19 @@ pub fn sync_webview_cookies_to_jar(
     // Must run WKWebView operations on the main thread
     let result = app.run_on_main_thread(move || {
         if let Some(window) = app_clone.get_webview_window("main") {
-            let _ = window.with_webview(move |platform_webview| {
-                // PlatformWebview passed by value. inner() returns WKWebView pointer.
+            let tx2 = tx.clone();
+            if let Err(e) = window.with_webview(move |platform_webview| {
                 unsafe {
                     use block2::ConcreteBlock;
                     use objc2::msg_send;
                     use objc2::runtime::Object;
+                    use std::ffi::CStr;
 
                     let wk_ptr: *mut std::ffi::c_void = platform_webview.inner();
                     let wk: *mut Object = wk_ptr as *mut Object;
                     if wk.is_null() {
                         log::error!("WKWebView pointer is null!");
-                        let _ = tx.send(());
+                        let _ = tx2.send(());
                         return;
                     }
 
@@ -37,6 +38,7 @@ pub fn sync_webview_cookies_to_jar(
                     let cookie_store: *mut Object = msg_send![store, httpCookieStore];
 
                     let jar_clone = std::sync::Arc::clone(&jar);
+                    let jar_clone2 = std::sync::Arc::clone(&jar_clone);
                     let handler = ConcreteBlock::new(move |cookies: *mut Object| {
                         let count: usize = msg_send![cookies, count];
                         log::info!("Got {} cookies from WKHTTPCookieStore", count);
@@ -63,20 +65,20 @@ pub fn sync_webview_cookies_to_jar(
 
                             let cookie_str = format!("{}={}; Domain={}; Path=/", name, value, domain);
                             if let Ok(url) = url::Url::parse(&format!("https://{}", domain)) {
-                                jar_clone.add_cookie_str(&cookie_str, &url);
+                                jar_clone2.add_cookie_str(&cookie_str, &url);
                             }
                         }
-                        let _ = tx.send(());
+                        let _ = tx2.send(());
                     });
                     let block = handler.copy();
                     let _: () = msg_send![cookie_store, getAllCookies: &*block];
-                    // Keep handler alive for the async callback
                     std::mem::forget(handler);
                 }
-            });
+            }) {
+                log::error!("with_webview error: {}", e);
+            }
         } else {
             log::error!("Main window not found!");
-            let _ = tx.send(());
         }
     });
 
@@ -85,7 +87,7 @@ pub fn sync_webview_cookies_to_jar(
             log::warn!("Failed to dispatch to main thread: {}", e);
             Err(format!("Failed to dispatch to main thread: {}", e))
         }
-        Ok(()) => match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(()) => match rx.recv_timeout(std::time::Duration::from_secs(3)) {
             Ok(_) => {
                 log::info!("Cookies synced for domain: {}", hint);
                 Ok(())
