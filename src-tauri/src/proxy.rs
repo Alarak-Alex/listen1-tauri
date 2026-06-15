@@ -81,11 +81,11 @@ async fn proxy_handler(
 
     let mut req_builder = client.request(method.clone(), &params.url);
 
-    // Forward relevant request headers
+    // Forward relevant request headers (NOT referer/origin/cookie/user-agent -
+    // those are set by the platform auto-detection logic below)
     let fwd_headers = [
         "range", "if-range", "if-modified-since", "if-none-match",
-        "content-type", "accept", "origin", "referer",
-        "cookie", "user-agent",
+        "content-type", "accept",
     ];
     for (name, value) in headers.iter() {
         let name_str = name.as_str().to_lowercase();
