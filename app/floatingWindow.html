@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link href="listen1_chrome_extension/css/icon.css" rel="stylesheet" />
+    <script src="tauri-bridge.js"></script>
     <title>Listen1</title>
     <style>
       div.content {
@@ -198,13 +199,22 @@
     </div>
     <script>
       currentLyric = document.getElementById("currentLyric");
-      window.api.onLyric((arg) => {
-        currentLyric.innerHTML = arg;
-      });
       currentLyricTrans = document.getElementById("currentLyricTrans");
-      window.api.onTranslLyric((arg) => {
-        currentLyricTrans.innerHTML = arg;
-      });
+      if (window.TauriBridge && window.TauriBridge.isTauri()) {
+        window.TauriBridge.listen('currentLyric', (event) => {
+          currentLyric.innerHTML = event.payload;
+        });
+        window.TauriBridge.listen('currentLyricTrans', (event) => {
+          currentLyricTrans.innerHTML = event.payload;
+        });
+      } else {
+        window.api.onLyric((arg) => {
+          currentLyric.innerHTML = arg;
+        });
+        window.api.onTranslLyric((arg) => {
+          currentLyricTrans.innerHTML = arg;
+        });
+      }
     </script>
     <script>
       let IS_WINDOW_LOCKED = false;
@@ -240,7 +250,7 @@
             return;
           }
           const message = "float_window_accept_mouse_event";
-          window.api.send("control", message);
+          window.TauriBridge.invoke('window_control', { action: message, params: null });
         });
 
       document
@@ -250,7 +260,7 @@
             return;
           }
           const message = "float_window_ignore_mouse_event";
-          window.api.send("control", message);
+          window.TauriBridge.invoke('window_control', { action: message, params: null });
         });
 
       Array.from(document.getElementsByClassName("window-action")).forEach(
@@ -264,7 +274,7 @@
               const message = IS_WINDOW_LOCKED
                 ? "float_window_ignore_mouse_event"
                 : "float_window_accept_mouse_event";
-              window.api.send("control", message);
+              window.TauriBridge.invoke('window_control', { action: message, params: null });
             },
             false
           );
@@ -275,7 +285,7 @@
         (elem) => {
           elem.addEventListener("click", (event) => {
             const message = event.currentTarget.dataset.msg;
-            window.api.send("control", message);
+            window.TauriBridge.invoke('window_control', { action: message, params: null });
           });
         }
       );
@@ -300,7 +310,7 @@
       }
 
       function moveWindow() {
-        window.api.send("floatWindowMoving", {
+        window.TauriBridge.invoke('float_window_moving', {
           mouseX,
           mouseY,
         });

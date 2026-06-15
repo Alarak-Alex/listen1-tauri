@@ -3,3 +3,7 @@ dist
 yarn.lock
 .vscode
 .DS_Store
+src-tauri/target/
+src-tauri/icons/128x128@2x.png
+app/package.json
+app/package-lock.json

@@ -1,0 +1,19 @@
+{
+  "identifier": "default",
+  "description": "Default capability set for Listen1",
+  "windows": ["main", "floating-lyrics"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "shell:allow-open",
+    "store:default",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister",
+    "global-shortcut:allow-is-registered",
+    "process:default",
+    "fs:default",
+    "http:default",
+    "updater:default",
+    "notification:default"
+  ]
+}
