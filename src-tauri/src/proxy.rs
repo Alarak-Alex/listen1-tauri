@@ -79,21 +79,6 @@ async fn proxy_handler(
 
     let client = state.client.clone();
 
-    let mut req_builder = client.request(method.clone(), &params.url);
-
-    // Forward relevant request headers (NOT referer/origin/cookie/user-agent -
-    // those are set by the platform auto-detection logic below)
-    let fwd_headers = [
-        "range", "if-range", "if-modified-since", "if-none-match",
-        "content-type", "accept",
-    ];
-    for (name, value) in headers.iter() {
-        let name_str = name.as_str().to_lowercase();
-        if fwd_headers.contains(&name_str.as_str()) {
-            req_builder = req_builder.header(name.clone(), value.clone());
-        }
-    }
-
     // Auto-detect platform headers from URL, then override with explicit params
     let (auto_ref, auto_origin, auto_ua) = auto_platform_headers(&params.url);
 
@@ -104,9 +89,25 @@ async fn proxy_handler(
         log::info!("Proxy request: {} (cookies: {}, auth: {})", params.url, has_cookie, has_authorization);
     }
 
-    // Set User-Agent: explicit param > auto-detect > default
+    // Forward relevant request headers (body, range, content-type), NOT platform-specific headers
+    let payload_headers = [
+        "range", "if-range", "if-modified-since", "if-none-match",
+        "content-type", "accept",
+    ];
+
+    let mut req_builder = client.request(method.clone(), &params.url);
+    for (name, value) in headers.iter() {
+        let name_str = name.as_str().to_lowercase();
+        if payload_headers.contains(&name_str.as_str()) {
+            req_builder = req_builder.header(name.clone(), value.clone());
+        }
+    }
+
+    // Set User-Agent: explicit param > auto-detect > browser's original UA > DESKTOP_UA
+    let browser_ua = headers.get("user-agent").and_then(|v| v.to_str().ok());
     let ua = params.ua.as_deref()
         .or(auto_ua)
+        .or(browser_ua)
         .unwrap_or(DESKTOP_UA);
     req_builder = req_builder.header("User-Agent", ua);
 
@@ -126,7 +127,7 @@ async fn proxy_handler(
         }
     }
 
-    // Add cookies from the shared jar to the request
+    // Add cookies from the shared jar
     let target_url = url::Url::parse(&params.url).ok();
     if let Some(ref t_url) = target_url {
         if let Some(cookie_val) = state.cookie_jar.cookies(t_url) {
